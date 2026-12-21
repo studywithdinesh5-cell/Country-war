@@ -25,7 +25,7 @@
       height: 100%;
       background: #000000;
       color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
       display: flex;
       align-items: center;
@@ -34,8 +34,10 @@
 
     #stage {
       position: relative;
-      width: min(100vw, calc(100dvh * 9 / 16));
-      height: min(100dvh, calc(100vw * 16 / 9));
+      width: 100%;
+      height: 100%;
+      max-width: 540px;
+      max-height: 960px;
       background: #050811;
       overflow: hidden;
     }
@@ -78,7 +80,7 @@
     .pill-btn {
       appearance: none;
       border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.92);
       color: #e2e8f0;
       font-size: 12px;
       font-weight: 700;
@@ -91,14 +93,14 @@
     }
 
     .pill-btn:active { transform: scale(0.95); }
-    .pill-btn.primary { border-color: rgba(56, 189, 248, 0.65); background: rgba(14, 116, 144, 0.45); color: #f0f9ff; }
-    .pill-btn.gold { border-color: rgba(250, 204, 21, 0.55); background: rgba(161, 98, 7, 0.35); color: #fef9c3; }
-    .pill-btn.pink { border-color: rgba(244, 114, 182, 0.55); background: rgba(157, 23, 77, 0.35); color: #fce7f3; }
+    .pill-btn.primary { border-color: rgba(56, 189, 248, 0.65); background: rgba(14, 116, 144, 0.5); color: #f0f9ff; }
+    .pill-btn.gold { border-color: rgba(250, 204, 21, 0.55); background: rgba(161, 98, 7, 0.4); color: #fef9c3; }
+    .pill-btn.pink { border-color: rgba(244, 114, 182, 0.55); background: rgba(157, 23, 77, 0.4); color: #fce7f3; }
 
     .modal-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(0, 0, 0, 0.92);
+      background: rgba(0, 0, 0, 0.93);
       z-index: 40;
       display: none;
       flex-direction: column;
@@ -281,24 +283,27 @@
       const LOGICAL_W = 720;
       const LOGICAL_H = 1280;
       const CX = 360;
-      const CY = 590;
-      const ARENA_R = 315;
+      const CY = 585;
+      const ARENA_R = 310;
       const CONSTANT_SPEED = 195;
       const MAX_THREADS_PER_BALL = 8;
 
+      const stage = document.getElementById('stage');
       const canvas = document.getElementById('gameCanvas');
-      const ctx = canvas.getContext('2d', { alpha: false });
+      const ctx = canvas.getContext('2d');
       canvas.width = LOGICAL_W;
       canvas.height = LOGICAL_H;
 
       let lastError = '';
+      let toastTimer = null;
+
       function showToast(msg) {
         const el = document.getElementById('toast');
         if (!el) return;
         el.textContent = msg;
         el.classList.add('show');
-        clearTimeout(showToast._t);
-        showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
       }
 
       window.addEventListener('error', (e) => {
@@ -306,9 +311,29 @@
         showToast('Error: ' + lastError);
       });
 
-      // =========================================================================
-      // ASMR Web Audio Engine (No external audio files needed)
-      // =========================================================================
+      window.addEventListener('unhandledrejection', (e) => {
+        const reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Promise Error';
+        lastError = reason;
+        showToast('Error: ' + reason);
+      });
+
+      function syncStageAspect() {
+        const vw = window.innerWidth || 360;
+        const vh = window.innerHeight || 640;
+        const targetRatio = 9 / 16;
+        let w = vw;
+        let h = w / targetRatio;
+        if (h > vh) {
+          h = vh;
+          w = h * targetRatio;
+        }
+        stage.style.width = `${Math.floor(w)}px`;
+        stage.style.height = `${Math.floor(h)}px`;
+      }
+      syncStageAspect();
+      window.addEventListener('resize', syncStageAspect);
+
+      // Web Audio ASMR Engine
       let audioCtx = null;
       let soundEnabled = true;
       let lastRimSoundAt = 0;
@@ -317,15 +342,19 @@
 
       function ensureAudio() {
         if (!soundEnabled) return null;
-        if (!audioCtx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return null;
-          audioCtx = new AC();
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          return audioCtx;
+        } catch (_) {
+          return null;
         }
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
-        }
-        return audioCtx;
       }
 
       function playAsmrRim(intensity = 1) {
@@ -338,12 +367,11 @@
         const osc = ac.createOscillator();
         const gain = ac.createGain();
         osc.type = 'sine';
-        const baseFreq = 155 + Math.random() * 45;
-        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.setValueAtTime(155 + Math.random() * 45, now);
         osc.frequency.exponentialRampToValueAtTime(72, now + 0.14);
 
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.16 * Math.min(1.2, intensity), now + 0.008);
+        gain.gain.linearRampToValueAtTime(0.15 * Math.min(1.2, intensity), now + 0.008);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
 
         osc.connect(gain);
@@ -359,7 +387,6 @@
         if (now - lastBallSoundAt < 0.04) return;
         lastBallSoundAt = now;
 
-        // Soft wooden/glass ASMR tap
         const osc = ac.createOscillator();
         const gain = ac.createGain();
         osc.type = 'triangle';
@@ -384,7 +411,6 @@
         if (now - lastCutSoundAt < 0.035) return;
         lastCutSoundAt = now;
 
-        // Crisp ASMR snip/pop using filtered noise + high ping
         const bufferSize = Math.floor(ac.sampleRate * 0.055);
         const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
         const data = buffer.getChannelData(0);
@@ -401,25 +427,13 @@
         filter.Q.value = 3.2;
 
         const gain = ac.createGain();
-        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.setValueAtTime(0.2, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
 
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(ac.destination);
         noise.start(now);
-
-        const ping = ac.createOscillator();
-        const pGain = ac.createGain();
-        ping.type = 'sine';
-        ping.frequency.setValueAtTime(1180 + Math.random() * 320, now);
-        ping.frequency.exponentialRampToValueAtTime(640, now + 0.06);
-        pGain.gain.setValueAtTime(0.06, now);
-        pGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
-        ping.connect(pGain);
-        pGain.connect(ac.destination);
-        ping.start(now);
-        ping.stop(now + 0.07);
       }
 
       function playWinChord() {
@@ -432,7 +446,7 @@
           osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, now + idx * 0.06);
           gain.gain.setValueAtTime(0.001, now + idx * 0.06);
-          gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.06 + 0.02);
+          gain.gain.linearRampToValueAtTime(0.08, now + idx * 0.06 + 0.02);
           gain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.06 + 0.55);
           osc.connect(gain);
           gain.connect(ac.destination);
@@ -443,9 +457,6 @@
 
       document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
 
-      // =========================================================================
-      // Countries Data
-      // =========================================================================
       const RAW_COUNTRIES = [
         ['IN', 'India', '#fb923c', '#FF9933', '#FFFFFF', '#138808'],
         ['US', 'USA', '#38bdf8', '#B22234', '#FFFFFF', '#3C3B6E'],
@@ -486,7 +497,7 @@
       let particles = [];
       let winnerBall = null;
       let matchTime = 0;
-      let phase = 'intro'; // 'intro' (center clash) | 'fight' | 'win'
+      let phase = 'intro';
       let winTimer = 0;
       let centerClashed = false;
 
@@ -505,16 +516,7 @@
         const spawnR = ARENA_R * 0.72;
         const x = CX + Math.cos(angle) * spawnR;
         const y = CY + Math.sin(angle) * spawnR;
-
-        // First move straight toward center (CX, CY)
         const toCenterAngle = Math.atan2(CY - y, CX - x);
-
-        const initialThreads = [{
-          ax: CX + Math.cos(angle) * ARENA_R,
-          ay: CY + Math.sin(angle) * ARENA_R,
-          color: country.accent,
-          createdAt: 0
-        }];
 
         return {
           country,
@@ -523,7 +525,12 @@
           vy: Math.sin(toCenterAngle) * (CONSTANT_SPEED * 1.15),
           r: radius,
           alive: true,
-          threads: initialThreads,
+          threads: [{
+            ax: CX + Math.cos(angle) * ARENA_R,
+            ay: CY + Math.sin(angle) * ARENA_R,
+            color: country.accent,
+            createdAt: 0
+          }],
           trail: [{ x, y }],
           curveBias: (index % 2 === 0 ? 1 : -1) * 0.25
         };
@@ -577,7 +584,6 @@
           return;
         }
 
-        // Intro phase: எல்லா பந்துகளும் முதலில் சென்டருக்கு வந்து மோத வேண்டும்
         if (phase === 'intro') {
           let nearCenterCount = 0;
           for (const b of aliveBalls) {
@@ -601,5 +607,16 @@
               centerClashed = true;
               playAsmrBallClash();
               spawnSparks(CX, CY, '#f8fafc', 18);
-              // சென்டரில் மோதிய பிறகு வெவ்வேறு திசைகளில் சிதறும்
-           
+              aliveBalls.forEach((b, idx) => {
+                const scatterAngle = (idx / aliveBalls.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+                b.vx = Math.cos(scatterAngle) * CONSTANT_SPEED;
+                b.vy = Math.sin(scatterAngle) * CONSTANT_SPEED;
+              });
+            }
+            phase = 'fight';
+          }
+          return;
+        }
+
+        for (const b of aliveBalls) {
+          const curAngle = Math.atan2(
