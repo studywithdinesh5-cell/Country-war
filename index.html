@@ -222,6 +222,7 @@
       <div class="hud-row">
         <button class="pill-btn pink" id="btnAddPhoto">➕ Add Photo</button>
         <button class="pill-btn" id="btnRestart">🔄 Restart</button>
+        <button class="pill-btn" id="btnSound">🔊 Sound</button>
         <button class="pill-btn" id="btnClean">👁️ Clean</button>
       </div>
     </div>
@@ -282,8 +283,8 @@
       const CX = 360;
       const CY = 590;
       const ARENA_R = 315;
-      const CONSTANT_SPEED = 180;
-      const MAX_THREADS_PER_BALL = 8; // ஒவ்வொரு நாட்டிற்கும் அதிகபட்சமாக இணைந்திருக்கும் நூல்கள்
+      const CONSTANT_SPEED = 195;
+      const MAX_THREADS_PER_BALL = 8;
 
       const canvas = document.getElementById('gameCanvas');
       const ctx = canvas.getContext('2d', { alpha: false });
@@ -305,6 +306,146 @@
         showToast('Error: ' + lastError);
       });
 
+      // =========================================================================
+      // ASMR Web Audio Engine (No external audio files needed)
+      // =========================================================================
+      let audioCtx = null;
+      let soundEnabled = true;
+      let lastRimSoundAt = 0;
+      let lastBallSoundAt = 0;
+      let lastCutSoundAt = 0;
+
+      function ensureAudio() {
+        if (!soundEnabled) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playAsmrRim(intensity = 1) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        if (now - lastRimSoundAt < 0.045) return;
+        lastRimSoundAt = now;
+
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'sine';
+        const baseFreq = 155 + Math.random() * 45;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(72, now + 0.14);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.16 * Math.min(1.2, intensity), now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      function playAsmrBallClash() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        if (now - lastBallSoundAt < 0.04) return;
+        lastBallSoundAt = now;
+
+        // Soft wooden/glass ASMR tap
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = 'triangle';
+        const f = 520 + Math.random() * 260;
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.45, now + 0.065);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.12, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      }
+
+      function playAsmrCut() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        if (now - lastCutSoundAt < 0.035) return;
+        lastCutSoundAt = now;
+
+        // Crisp ASMR snip/pop using filtered noise + high ping
+        const bufferSize = Math.floor(ac.sampleRate * 0.055);
+        const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+
+        const noise = ac.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ac.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(2800 + Math.random() * 1400, now);
+        filter.Q.value = 3.2;
+
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ac.destination);
+        noise.start(now);
+
+        const ping = ac.createOscillator();
+        const pGain = ac.createGain();
+        ping.type = 'sine';
+        ping.frequency.setValueAtTime(1180 + Math.random() * 320, now);
+        ping.frequency.exponentialRampToValueAtTime(640, now + 0.06);
+        pGain.gain.setValueAtTime(0.06, now);
+        pGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
+        ping.connect(pGain);
+        pGain.connect(ac.destination);
+        ping.start(now);
+        ping.stop(now + 0.07);
+      }
+
+      function playWinChord() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.06);
+          gain.gain.linearRampToValueAtTime(0.09, now + idx * 0.06 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.06 + 0.55);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.6);
+        });
+      }
+
+      document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+
+      // =========================================================================
+      // Countries Data
+      // =========================================================================
       const RAW_COUNTRIES = [
         ['IN', 'India', '#fb923c', '#FF9933', '#FFFFFF', '#138808'],
         ['US', 'USA', '#38bdf8', '#B22234', '#FFFFFF', '#3C3B6E'],
@@ -345,10 +486,10 @@
       let particles = [];
       let winnerBall = null;
       let matchTime = 0;
-      let phase = 'fight'; // 'fight' | 'win'
+      let phase = 'intro'; // 'intro' (center clash) | 'fight' | 'win'
       let winTimer = 0;
+      let centerClashed = false;
 
-      // புள்ளிக்கும் (px, py) கோட்டுக்கும் (x1,y1 - x2,y2) உள்ள குறைந்தபட்ச தூரம்
       function pointToSegmentDist(px, py, x1, y1, x2, y2) {
         const dx = x2 - x1;
         const dy = y2 - y1;
@@ -361,33 +502,30 @@
 
       function createBall(country, index, total, radius) {
         const angle = (index / Math.max(1, total)) * Math.PI * 2 - Math.PI / 2;
-        const spawnR = ARENA_R * 0.45;
+        const spawnR = ARENA_R * 0.72;
         const x = CX + Math.cos(angle) * spawnR;
         const y = CY + Math.sin(angle) * spawnR;
-        const vAngle = angle + Math.PI * 0.62 + (Math.random() - 0.5) * 0.35;
 
-        // ஆரம்பத்தில் ஒவ்வொரு நாட்டிற்கும் 3 நூல்கள் பெரிய வட்டத்துடன் இணைக்கப்பட்டிருக்கும்
-        const initialThreads = [];
-        const threadCount = total === 2 ? 5 : 3;
-        for (let i = 0; i < threadCount; i++) {
-          const anchorAngle = angle + (i - (threadCount - 1) / 2) * 0.22;
-          initialThreads.push({
-            ax: CX + Math.cos(anchorAngle) * ARENA_R,
-            ay: CY + Math.sin(anchorAngle) * ARENA_R,
-            color: country.accent,
-            createdAt: 0
-          });
-        }
+        // First move straight toward center (CX, CY)
+        const toCenterAngle = Math.atan2(CY - y, CX - x);
+
+        const initialThreads = [{
+          ax: CX + Math.cos(angle) * ARENA_R,
+          ay: CY + Math.sin(angle) * ARENA_R,
+          color: country.accent,
+          createdAt: 0
+        }];
 
         return {
           country,
           x, y,
-          vx: Math.cos(vAngle) * CONSTANT_SPEED,
-          vy: Math.sin(vAngle) * CONSTANT_SPEED,
+          vx: Math.cos(toCenterAngle) * (CONSTANT_SPEED * 1.15),
+          vy: Math.sin(toCenterAngle) * (CONSTANT_SPEED * 1.15),
           r: radius,
           alive: true,
           threads: initialThreads,
-          cutCooldown: 0
+          trail: [{ x, y }],
+          curveBias: (index % 2 === 0 ? 1 : -1) * 0.25
         };
       }
 
@@ -398,8 +536,9 @@
         particles = [];
         winnerBall = null;
         matchTime = 0;
-        phase = 'fight';
+        phase = 'intro';
         winTimer = 0;
+        centerClashed = false;
       }
 
       function spawnSparks(x, y, color, count = 10) {
@@ -423,11 +562,8 @@
         if (phase === 'win') {
           winTimer += dt;
           if (winTimer >= 3.0) {
-            if (mode === '1v1') {
-              startMatch(COUNTRIES.filter(c => selected1v1.includes(c.code)), true);
-            } else {
-              startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
-            }
+            if (mode === '1v1') startMatch(COUNTRIES.filter(c => selected1v1.includes(c.code)), true);
+            else startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
           }
           return;
         }
@@ -437,403 +573,33 @@
           winnerBall = aliveBalls[0] || balls[0] || null;
           phase = 'win';
           winTimer = 0;
+          playWinChord();
           return;
         }
 
-        // 1. பந்துகள் நகர்தல் & பெரிய வட்டத்தில் படும்போது புது நூல் இணைத்தல்
-        for (const b of aliveBalls) {
-          if (b.cutCooldown > 0) b.cutCooldown -= dt;
+        // Intro phase: எல்லா பந்துகளும் முதலில் சென்டருக்கு வந்து மோத வேண்டும்
+        if (phase === 'intro') {
+          let nearCenterCount = 0;
+          for (const b of aliveBalls) {
+            const dx = CX - b.x;
+            const dy = CY - b.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const desiredVx = (dx / dist) * CONSTANT_SPEED * 1.35;
+            const desiredVy = (dy / dist) * CONSTANT_SPEED * 1.35;
+            b.vx += (desiredVx - b.vx) * Math.min(1, dt * 8);
+            b.vy += (desiredVy - b.vy) * Math.min(1, dt * 8);
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
 
-          b.x += b.vx * dt;
-          b.y += b.vy * dt;
-
-          const dx = b.x - CX;
-          const dy = b.y - CY;
-          const dist = Math.hypot(dx, dy);
-          const limit = ARENA_R - b.r;
-
-          if (dist > limit && dist > 0.0001) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            b.x = CX + nx * limit;
-            b.y = CY + ny * limit;
-
-            const dot = b.vx * nx + b.vy * ny;
-            b.vx -= 2 * dot * nx;
-            b.vy -= 2 * dot * ny;
-            const sp = Math.hypot(b.vx, b.vy) || 1;
-            b.vx = (b.vx / sp) * CONSTANT_SPEED;
-            b.vy = (b.vy / sp) * CONSTANT_SPEED;
-
-            // பெரிய வட்டத்தில் படுற இடத்துல இருந்து பந்துக்கு நூல் இணைக்கப்படும்
-            const hitX = CX + nx * ARENA_R;
-            const hitY = CY + ny * ARENA_R;
-            if (b.threads.length < MAX_THREADS_PER_BALL) {
-              b.threads.push({
-                ax: hitX,
-                ay: hitY,
-                color: b.country.accent,
-                createdAt: matchTime
-              });
-            }
+            if (dist < b.r * 2.2) nearCenterCount++;
+            b.trail.push({ x: b.x, y: b.y });
+            if (b.trail.length > 26) b.trail.shift();
           }
-        }
 
-        // 2. மற்ற நாட்டின் பந்து நூல் மீது படும்போது நூல் வெட்டப்படுதல் (Thread Cutting)
-        for (const cutter of aliveBalls) {
-          for (const target of aliveBalls) {
-            if (cutter === target || !target.alive) continue;
-
-            for (let i = target.threads.length - 1; i >= 0; i--) {
-              const t = target.threads[i];
-              // தொடக்க 0.25 வினாடிக்குப் பிறகு மட்டும் வெட்டும்
-              if (matchTime - t.createdAt < 0.25) continue;
-
-              const d = pointToSegmentDist(cutter.x, cutter.y, t.ax, t.ay, target.x, target.y);
-              if (d <= cutter.r - 2) {
-                // Favored winner உதவி (இருந்தால்)
-                if (favoredWinner === target.country.code && Math.random() < 0.55) continue;
-
-                // நூல் வெட்டப்படும்!
-                const mx = (t.ax + target.x) * 0.5;
-                const my = (t.ay + target.y) * 0.5;
-                spawnSparks(cutter.x, cutter.y, t.color, 12);
-                spawnSparks(mx, my, '#ffffff', 5);
-                target.threads.splice(i, 1);
-
-                // அனைத்து நூல்களும் வெட்டப்பட்டால் அந்த நாடு Out!
-                if (target.threads.length === 0 && aliveBalls.filter(x => x.alive).length > 1) {
-                  target.alive = false;
-                  spawnSparks(target.x, target.y, target.country.accent, 28);
-                  showToast(`${target.country.name} Eliminated!`);
-                }
-              }
-            }
-          }
-        }
-
-        // 3. பந்துக்கு பந்து மோதுதல் (Elastic Bounce)
-        for (let i = 0; i < aliveBalls.length; i++) {
-          for (let j = i + 1; j < aliveBalls.length; j++) {
-            const a = aliveBalls[i];
-            const b = aliveBalls[j];
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const dist = Math.hypot(dx, dy);
-            const minDist = a.r + b.r;
-            if (dist > 0 && dist < minDist) {
-              const nx = dx / dist;
-              const ny = dy / dist;
-              const overlap = (minDist - dist) * 0.5;
-              a.x -= nx * overlap;
-              a.y -= ny * overlap;
-              b.x += nx * overlap;
-              b.y += ny * overlap;
-
-              const avn = a.vx * nx + a.vy * ny;
-              const bvn = b.vx * nx + b.vy * ny;
-              a.vx += (bvn - avn) * nx;
-              a.vy += (bvn - avn) * ny;
-              b.vx += (avn - bvn) * nx;
-              b.vy += (avn - bvn) * ny;
-
-              const spA = Math.hypot(a.vx, a.vy) || 1;
-              const spB = Math.hypot(b.vx, b.vy) || 1;
-              a.vx = (a.vx / spA) * CONSTANT_SPEED;
-              a.vy = (a.vy / spA) * CONSTANT_SPEED;
-              b.vx = (b.vx / spB) * CONSTANT_SPEED;
-              b.vy = (b.vy / spB) * CONSTANT_SPEED;
-            }
-          }
-        }
-
-        // 4. Particles
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          p.life -= dt;
-          if (p.life <= 0) particles.splice(i, 1);
-        }
-      }
-
-      function drawCrown(cx, cy, size) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.fillStyle = '#facc15';
-        ctx.strokeStyle = '#92400e';
-        ctx.lineWidth = 2.5;
-
-        ctx.beginPath();
-        ctx.moveTo(-size, size * 0.55);
-        ctx.lineTo(-size * 0.85, -size * 0.35);
-        ctx.lineTo(-size * 0.35, size * 0.08);
-        ctx.lineTo(0, -size * 0.72);
-        ctx.lineTo(size * 0.35, size * 0.08);
-        ctx.lineTo(size * 0.85, -size * 0.35);
-        ctx.lineTo(size, size * 0.55);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Crown jewels
-        ctx.fillStyle = '#ef4444';
-        ctx.beginPath();
-        ctx.arc(0, size * 0.25, size * 0.14, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#38bdf8';
-        ctx.beginPath();
-        ctx.arc(-size * 0.5, size * 0.3, size * 0.1, 0, Math.PI * 2);
-        ctx.arc(size * 0.5, size * 0.3, size * 0.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      function drawBall(b, isWinner = false) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.clip();
-
-        if (b.country.customImg) {
-          ctx.drawImage(b.country.customImg, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
-        } else {
-          const [c1, c2, c3] = b.country.colors;
-          const h = (b.r * 2) / 3;
-          ctx.fillStyle = c1;
-          ctx.fillRect(b.x - b.r, b.y - b.r, b.r * 2, h);
-          ctx.fillStyle = c2;
-          ctx.fillRect(b.x - b.r, b.y - b.r + h, b.r * 2, h);
-          ctx.fillStyle = c3;
-          ctx.fillRect(b.x - b.r, b.y - b.r + h * 2, b.r * 2, h);
-        }
-        ctx.restore();
-
-        // Ball ring
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.lineWidth = isWinner ? 5 : 3;
-        ctx.strokeStyle = isWinner ? '#facc15' : b.country.accent;
-        ctx.stroke();
-
-        // Country code & thread count
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '800 13px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${b.country.code} (${b.threads.length})`, b.x, b.y + b.r + 15);
-
-        // வின் ஆன நாட்டின் மேல் கிரவுன்!
-        if (isWinner) {
-          drawCrown(b.x, b.y - b.r - 18, 22);
-        }
-      }
-
-      function draw() {
-        ctx.fillStyle = '#050811';
-        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = '900 40px Inter, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('WORLD THREAD WAR', CX, 115);
-
-        const aliveCount = balls.filter(b => b.alive).length;
-        ctx.fillStyle = phase === 'win' ? '#facc15' : '#94a3b8';
-        ctx.font = '800 22px Inter, sans-serif';
-        ctx.fillText(
-          phase === 'win' && winnerBall
-            ? `👑 ${winnerBall.country.name.toUpperCase()} WINS!`
-            : `ALIVE: ${aliveCount}  •  ${matchTime.toFixed(1)}s`,
-          CX,
-          165
-        );
-
-        // Big Arena Circle
-        ctx.beginPath();
-        ctx.arc(CX, CY, ARENA_R, 0, Math.PI * 2);
-        ctx.lineWidth = 6;
-        ctx.strokeStyle = winnerBall ? '#facc15' : '#38bdf8';
-        ctx.stroke();
-
-        // அனைத்து உயிருள்ள நாடுகளின் நூல்கள் (Wall-to-Ball Threads)
-        for (const b of balls) {
-          if (!b.alive) continue;
-          for (const t of b.threads) {
-            ctx.beginPath();
-            ctx.moveTo(t.ax, t.ay);
-            ctx.lineTo(b.x, b.y);
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = t.color;
-            ctx.globalAlpha = 0.85;
-            ctx.stroke();
-
-            // பெரிய வட்டத்தில் இணைக்கப்பட்ட புள்ளி (Anchor dot)
-            ctx.beginPath();
-            ctx.arc(t.ax, t.ay, 4.5, 0, Math.PI * 2);
-            ctx.fillStyle = t.color;
-            ctx.fill();
-          }
-        }
-        ctx.globalAlpha = 1;
-
-        // Balls
-        for (const b of balls) {
-          if (b.alive) {
-            drawBall(b, phase === 'win' && b === winnerBall);
-          }
-        }
-
-        // Particles
-        for (const p of particles) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
-          ctx.fillStyle = p.color;
-          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-
-        if (lastError) {
-          ctx.fillStyle = '#f43f5e';
-          ctx.font = '700 16px monospace';
-          ctx.fillText(lastError, CX, LOGICAL_H - 170);
-        }
-      }
-
-      const openModal = id => document.getElementById(id).classList.add('open');
-      const closeModal = id => document.getElementById(id).classList.remove('open');
-      document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
-
-      function renderGrid(gridId, filterText, isSelectedFn, onClickItem) {
-        const grid = document.getElementById(gridId);
-        const q = (filterText || '').trim().toLowerCase();
-        grid.innerHTML = '';
-        COUNTRIES
-          .filter(c => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q))
-          .forEach(c => {
-            const item = document.createElement('button');
-            item.type = 'button';
-            item.className = 'country-item' + (isSelectedFn(c) ? ' selected' : '');
-            item.innerHTML = `<span class="country-dot" style="background:${c.accent}"></span><span>${c.name} (${c.code})</span>`;
-            item.addEventListener('click', () => onClickItem(c));
-            grid.appendChild(item);
-          });
-      }
-
-      function refresh1v1Grid() {
-        renderGrid('grid1v1', document.getElementById('search1v1').value, c => selected1v1.includes(c.code), c => {
-          if (selected1v1.includes(c.code)) selected1v1 = selected1v1.filter(x => x !== c.code);
-          else {
-            if (selected1v1.length >= 2) selected1v1.shift();
-            selected1v1.push(c.code);
-          }
-          document.getElementById('status1v1').textContent = `Selected: ${selected1v1.join(' vs ') || 'none'}`;
-          refresh1v1Grid();
-        });
-      }
-
-      function refreshCustomGrid() {
-        renderGrid('gridCustom', document.getElementById('searchCustom').value, c => selectedCustom.includes(c.code), c => {
-          if (selectedCustom.includes(c.code)) selectedCustom = selectedCustom.filter(x => x !== c.code);
-          else selectedCustom.push(c.code);
-          document.getElementById('statusCustom').textContent = `${selectedCustom.length} selected`;
-          refreshCustomGrid();
-        });
-      }
-
-      function refreshWinnerGrid() {
-        renderGrid('gridWinner', '', c => favoredWinner === c.code, c => {
-          favoredWinner = c.code;
-          showToast(`Assist: ${c.name}`);
-          closeModal('modalWinner');
-        });
-      }
-
-      document.getElementById('btn1v1').addEventListener('click', () => { refresh1v1Grid(); openModal('modal1v1'); });
-      document.getElementById('search1v1').addEventListener('input', refresh1v1Grid);
-      document.getElementById('start1v1Btn').addEventListener('click', () => {
-        if (selected1v1.length !== 2) return showToast('Pick 2 countries');
-        mode = '1v1';
-        closeModal('modal1v1');
-        startMatch(COUNTRIES.filter(c => selected1v1.includes(c.code)), true);
-      });
-
-      document.getElementById('btnCustom').addEventListener('click', () => { refreshCustomGrid(); openModal('modalCustom'); });
-      document.getElementById('searchCustom').addEventListener('input', refreshCustomGrid);
-      document.querySelectorAll('[data-preset]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const p = btn.dataset.preset;
-          if (p === 'clear') selectedCustom = [];
-          else if (p === 'all') selectedCustom = COUNTRIES.map(c => c.code);
-          else selectedCustom = COUNTRIES.slice(0, Number(p)).map(c => c.code);
-          document.getElementById('statusCustom').textContent = `${selectedCustom.length} selected`;
-          refreshCustomGrid();
-        });
-      });
-      document.getElementById('startCustomBtn').addEventListener('click', () => {
-        if (selectedCustom.length < 2) return showToast('Pick at least 2 countries');
-        mode = 'custom';
-        closeModal('modalCustom');
-        startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
-      });
-
-      document.getElementById('btnWinner').addEventListener('click', () => { refreshWinnerGrid(); openModal('modalWinner'); });
-      document.getElementById('btnWinnerRandom').addEventListener('click', () => {
-        favoredWinner = null;
-        showToast('Fair physics enabled');
-        closeModal('modalWinner');
-      });
-
-      const photoInput = document.getElementById('photoInput');
-      document.getElementById('btnAddPhoto').addEventListener('click', () => photoInput.click());
-      photoInput.addEventListener('change', e => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const customCountry = { code: 'YOU', name: 'Custom', accent: '#f472b6', colors: ['#f472b6', '#ec4899', '#db2777'], customImg: img };
-            COUNTRIES.unshift(customCountry);
-            selectedCustom.unshift('YOU');
-            startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
-            showToast('Custom photo added!');
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
-
-      document.getElementById('btnRestart').addEventListener('click', () => {
-        if (mode === '1v1') startMatch(COUNTRIES.filter(c => selected1v1.includes(c.code)), true);
-        else startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
-        showToast('Match restarted');
-      });
-
-      document.getElementById('btnClean').addEventListener('click', () => {
-        document.body.classList.toggle('clean-mode');
-        showToast(document.body.classList.contains('clean-mode') ? 'Clean mode ON' : 'HUD restored');
-      });
-
-      startMatch(COUNTRIES.filter(c => selectedCustom.includes(c.code)), false);
-
-      let lastTs = performance.now();
-      function loop(now) {
-        try {
-          const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-          lastTs = now;
-          update(dt);
-          draw();
-        } catch (err) {
-          lastError = err && err.message ? err.message : 'Loop error';
-          draw();
-        }
-        requestAnimationFrame(loop);
-      }
-      requestAnimationFrame(loop);
-    })();
-  </script>
-</body>
-</html>
+          if (nearCenterCount >= Math.min(2, aliveBalls.length) || matchTime > 1.35) {
+            if (!centerClashed) {
+              centerClashed = true;
+              playAsmrBallClash();
+              spawnSparks(CX, CY, '#f8fafc', 18);
+              // சென்டரில் மோதிய பிறகு வெவ்வேறு திசைகளில் சிதறும்
+           
